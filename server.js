@@ -7,163 +7,41 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 app.use(express.static("public"));
-
 const rooms = new Map();
 const MAX_PLAYERS = 20;
-
 const roleSets = {
-  8: ["المستذئب","المستذئب","العرّافة","الساحرة","الصياد","الحارس","قروي","قروي"],
-  9: ["المستذئب","المستذئب","العرّافة","الساحرة","الصياد","الحارس","قروي","قروي","قروي"],
-  10: ["المستذئب","المستذئب","المستذئب","العرّافة","الساحرة","الصياد","الحارس","قروي","قروي","قروي"],
-  11: ["المستذئب","المستذئب","المستذئب","العرّافة","الساحرة","الصياد","الحارس","قروي","قروي","قروي","قروي"],
-  12: ["المستذئب","المستذئب","المستذئب","العرّافة","الساحرة","الصياد","الحارس","الفضائي","قروي","قروي","قروي","قروي"],
-  13: ["المستذئب","المستذئب","المستذئب","العرّافة","الساحرة","الصياد","الحارس","الفضائي","قروي","قروي","قروي","قروي","قروي"],
-  14: ["المستذئب","المستذئب","المستذئب","المستذئب","العرّافة","الساحرة","الصياد","الحارس","الفضائي","قروي","قروي","قروي","قروي","قروي"],
-  15: ["المستذئب","المستذئب","المستذئب","المستذئب","العرّافة","الساحرة","الصياد","الحارس","الفضائي","قروي","قروي","قروي","قروي","قروي","قروي"],
-  16: ["المستذئب","المستذئب","المستذئب","المستذئب","المستذئب","العرّافة","الساحرة","الصياد","الحارس","الفضائي","قروي","قروي","قروي","قروي","قروي","قروي"],
-  17: ["المستذئب","المستذئب","المستذئب","المستذئب","المستذئب","العرّافة","الساحرة","الصياد","الحارس","الفضائي","قروي","قروي","قروي","قروي","قروي","قروي","قروي"],
-  18: ["المستذئب","المستذئب","المستذئب","المستذئب","المستذئب","العرّافة","الساحرة","الصياد","الحارس","الفضائي","قروي","قروي","قروي","قروي","قروي","قروي","قروي","قروي"],
-  19: ["المستذئب","المستذئب","المستذئب","المستذئب","المستذئب","العرّافة","الساحرة","الصياد","الحارس","الفضائي","قروي","قروي","قروي","قروي","قروي","قروي","قروي","قروي","قروي"],
-  20: ["المستذئب","المستذئب","المستذئب","المستذئب","المستذئب","المستذئب","العرّافة","الساحرة","الصياد","الحارس","الفضائي","قروي","قروي","قروي","قروي","قروي","قروي","قروي","قروي","قروي"]
+8:["المستذئب","المستذئب","العرّافة","الساحرة","الصياد","الحارس","قروي","قروي"],
+9:["المستذئب","المستذئب","العرّافة","الساحرة","الصياد","الحارس","قروي","قروي","قروي"],
+10:["المستذئب","المستذئب","المستذئب","العرّافة","الساحرة","الصياد","الحارس","قروي","قروي","قروي"],
+11:["المستذئب","المستذئب","المستذئب","العرّافة","الساحرة","الصياد","الحارس","قروي","قروي","قروي","قروي"],
+12:["المستذئب","المستذئب","المستذئب","العرّافة","الساحرة","الصياد","الحارس","الفضائي","قروي","قروي","قروي","قروي"],
+13:["المستذئب","المستذئب","المستذئب","العرّافة","الساحرة","الصياد","الحارس","الفضائي","قروي","قروي","قروي","قروي","قروي"],
+14:["المستذئب","المستذئب","المستذئب","المستذئب","العرّافة","الساحرة","الصياد","الحارس","الفضائي","قروي","قروي","قروي","قروي","قروي"],
+15:["المستذئب","المستذئب","المستذئب","المستذئب","العرّافة","الساحرة","الصياد","الحارس","الفضائي","قروي","قروي","قروي","قروي","قروي","قروي"],
+16:["المستذئب","المستذئب","المستذئب","المستذئب","المستذئب","العرّافة","الساحرة","الصياد","الحارس","الفضائي","قروي","قروي","قروي","قروي","قروي","قروي"],
+17:["المستذئب","المستذئب","المستذئب","المستذئب","المستذئب","العرّافة","الساحرة","الصياد","الحارس","الفضائي","قروي","قروي","قروي","قروي","قروي","قروي","قروي"],
+18:["المستذئب","المستذئب","المستذئب","المستذئب","المستذئب","العرّافة","الساحرة","الصياد","الحارس","الفضائي","قروي","قروي","قروي","قروي","قروي","قروي","قروي","قروي"],
+19:["المستذئب","المستذئب","المستذئب","المستذئب","المستذئب","العرّافة","الساحرة","الصياد","الحارس","الفضائي","قروي","قروي","قروي","قروي","قروي","قروي","قروي","قروي","قروي"],
+20:["المستذئب","المستذئب","المستذئب","المستذئب","المستذئب","المستذئب","العرّافة","الساحرة","الصياد","الحارس","الفضائي","قروي","قروي","قروي","قروي","قروي","قروي","قروي","قروي","قروي"]
 };
-
-function shuffle(a) {
-  const x = [...a];
-  for (let i=x.length-1; i>0; i--) {
-    const j = Math.floor(Math.random()*(i+1));
-    [x[i],x[j]]=[x[j],x[i]];
-  }
-  return x;
-}
-function roomCode() { return randomBytes(3).toString("hex").toUpperCase(); }
-function alive(room) { return [...room.players.values()].filter(p=>p.alive); }
-function publicState(room) {
-  return {
-    code: room.code, phase: room.phase, day: room.day, hostId: room.hostId,
-    players: [...room.players.values()].map(p=>({id:p.id,name:p.name,alive:p.alive,role:room.phase==="ended"?p.role:undefined})),
-    log: room.log.slice(-8), deadline: room.deadline || null,
-    winner: room.winner || null
-  };
-}
-function sendRoom(room) {
-  io.to(room.code).emit("state", publicState(room));
-  for (const p of room.players.values()) {
-    io.to(p.id).emit("private", {role:p.role, alive:p.alive, usedPotion:!!p.usedPotion, usedPoison:!!p.usedPoison});
-  }
-}
-function note(room, msg) { room.log.push(msg); if(room.log.length>30) room.log.shift(); }
-function checkWinner(room) {
-  const a=alive(room), wolves=a.filter(p=>p.role==="المستذئب").length;
-  const others=a.length-wolves;
-  if(wolves===0) room.winner="أهل القرية";
-  else if(wolves>=others) room.winner="المستذئبون";
-  if(room.winner) { room.phase="ended"; note(room,`انتهت اللعبة! الفائزون: ${room.winner}`); }
-  return !!room.winner;
-}
-function beginNight(room) {
-  room.phase="night"; room.day++; room.votes={}; room.actions={}; room.deadline=Date.now()+60000;
-  note(room,`حلّ الليل رقم ${room.day}...`);
-  sendRoom(room);
-  setTimeout(()=>resolveNight(room.code),60000);
-}
-function resolveNight(code) {
-  const room=rooms.get(code); if(!room || room.phase!=="night") return;
-  const alivePlayers=alive(room);
-  const wolves=alivePlayers.filter(p=>p.role==="المستذئب");
-  const victimId=room.actions.wolf;
-  const guardId=room.actions.guard;
-  let killed=null;
-  if(victimId && victimId!==guardId) {
-    const victim=room.players.get(victimId);
-    if(victim?.alive) {
-      if(room.actions.heal===victimId) note(room,"الساحرة أنقذت شخصاً هذه الليلة.");
-      else { victim.alive=false; killed=victim; note(room,`تم العثور على ${victim.name} خارج اللعبة.`); }
-    }
-  }
-  const poisonId=room.actions.poison;
-  if(poisonId) {
-    const target=room.players.get(poisonId);
-    if(target?.alive) { target.alive=false; note(room,`استُعمل السمّ على أحد اللاعبين.`); }
-  }
-  room.actions={}; room.votes={};
-  if(checkWinner(room)) { sendRoom(room); return; }
-  room.phase="day"; room.deadline=Date.now()+90000;
-  note(room,killed ? "طلع النهار واكتشفت القرية ضحية." : "طلع النهار ولم يُقتل أحد.");
-  sendRoom(room);
-  setTimeout(()=>resolveDay(code),90000);
-}
-function resolveDay(code) {
-  const room=rooms.get(code); if(!room || room.phase!=="day") return;
-  const counts={};
-  for(const id of Object.values(room.votes)) counts[id]=(counts[id]||0)+1;
-  const ranked=Object.entries(counts).sort((a,b)=>b[1]-a[1]);
-  if(ranked.length && (!ranked[1] || ranked[0][1]>ranked[1][1])) {
-    const target=room.players.get(ranked[0][0]);
-    if(target?.alive) { target.alive=false; note(room,`صوّتت القرية لإخراج ${target.name}.`); }
-  } else note(room,"التصويت تعادل؛ لم يخرج أي لاعب.");
-  if(checkWinner(room)) { sendRoom(room); return; }
-  beginNight(room);
-}
-io.on("connection", socket=>{
-  socket.on("createRoom", ({name}, cb)=>{
-    const code=roomCode();
-    const player={id:socket.id,name:String(name||"مضيف").slice(0,18),alive:true,role:null};
-    const room={code,hostId:socket.id,players:new Map([[socket.id,player]]),phase:"lobby",day:0,log:["أهلاً بكم في عيش اللحظة!"],votes:{},actions:{}};
-    rooms.set(code,room); socket.join(code); cb?.({ok:true,code}); sendRoom(room);
-  });
-  socket.on("joinRoom", ({code,name}, cb)=>{
-    const room=rooms.get(String(code||"").toUpperCase());
-    if(!room) return cb?.({ok:false,error:"الغرفة غير موجودة."});
-    if(room.phase!=="lobby") return cb?.({ok:false,error:"اللعبة بدأت بالفعل."});
-    if(room.players.size>=MAX_PLAYERS) return cb?.({ok:false,error:"الغرفة مكتملة."});
-    const player={id:socket.id,name:String(name||"لاعب").slice(0,18),alive:true,role:null};
-    room.players.set(socket.id,player); socket.join(room.code);
-    cb?.({ok:true,code:room.code}); note(room,`${player.name} انضمّ إلى الغرفة.`); sendRoom(room);
-  });
-  socket.on("startGame", cb=>{
-    const room=[...rooms.values()].find(r=>r.hostId===socket.id);
-    if(!room) return cb?.({ok:false,error:"أنت لست مضيف الغرفة."});
-    if(room.players.size<8) return cb?.({ok:false,error:"يلزم 8 لاعبين على الأقل."});
-    if(room.phase!=="lobby") return cb?.({ok:false,error:"اللعبة بدأت."});
-    const roles=roleSets[room.players.size] || roleSets[20];
-    const shuffled=shuffle(roles);
-    [...room.players.values()].forEach((p,i)=>{p.role=shuffled[i];p.alive=true;p.usedPotion=false;p.usedPoison=false;});
-    room.phase="night"; room.day=1; room.actions={}; room.votes={}; room.deadline=Date.now()+60000;
-    note(room,"تم توزيع الشخصيات سرّياً. حلّ الليل الأول!");
-    cb?.({ok:true}); sendRoom(room); setTimeout(()=>resolveNight(room.code),60000);
-  });
-  socket.on("action", ({target,kind}, cb)=>{
-    const room=[...rooms.values()].find(r=>r.players.has(socket.id));
-    if(!room || room.phase!=="night") return cb?.({ok:false,error:"الأدوار الليلية غير متاحة الآن."});
-    const p=room.players.get(socket.id), t=room.players.get(target);
-    if(!p.alive || !t?.alive || p.id===t.id) return cb?.({ok:false,error:"اختيار غير صالح."});
-    if(kind==="wolf" && p.role==="المستذئب") room.actions.wolf=target;
-    else if(kind==="vision" && p.role==="العرّافة") {
-      cb?.({ok:true,secret:`دور ${t.name}: ${t.role}`}); return;
-    } else if(kind==="guard" && p.role==="الحارس") room.actions.guard=target;
-    else if(kind==="heal" && p.role==="الساحرة" && !p.usedPotion) {room.actions.heal=target;p.usedPotion=true;}
-    else if(kind==="poison" && p.role==="الساحرة" && !p.usedPoison) {room.actions.poison=target;p.usedPoison=true;}
-    else if(kind==="alien" && p.role==="الفضائي") { room.actions.alien=target; }
-    else return cb?.({ok:false,error:"هذه الحركة ليست متاحة لشخصيتك."});
-    cb?.({ok:true}); note(room,`${p.name} اختار حركة ليلية.`); sendRoom(room);
-  });
-  socket.on("vote", ({target}, cb)=>{
-    const room=[...rooms.values()].find(r=>r.players.has(socket.id));
-    const p=room?.players.get(socket.id), t=room?.players.get(target);
-    if(!room || room.phase!=="day" || !p?.alive || !t?.alive || p.id===t.id) return cb?.({ok:false,error:"تصويت غير صالح."});
-    room.votes[socket.id]=target; cb?.({ok:true}); note(room,`${p.name} صوّت.`); sendRoom(room);
-    if(Object.keys(room.votes).length>=alive(room).length) resolveDay(room.code);
-  });
-  socket.on("disconnect",()=>{
-    for(const room of rooms.values()) if(room.players.has(socket.id)) {
-      const p=room.players.get(socket.id);
-      if(room.phase==="lobby") {room.players.delete(socket.id); if(room.hostId===socket.id) room.hostId=room.players.keys().next().value;}
-      else p.alive=false;
-      note(room,`${p.name} غادر اللعبة.`);
-      if(room.phase!=="lobby" && checkWinner(room)) {}
-      sendRoom(room);
-    }
-  });
+const shuffle = a => {const x=[...a];for(let i=x.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[x[i],x[j]]=[x[j],x[i]];}return x;};
+const newCode=()=>randomBytes(3).toString("hex").toUpperCase();
+const alive=r=>[...r.players.values()].filter(p=>p.alive);
+function publicState(r){return {code:r.code,phase:r.phase,day:r.day,hostId:r.hostId,targetPlayers:r.targetPlayers,players:[...r.players.values()].map(p=>({id:p.id,name:p.name,alive:p.alive,hasCard:!!p.role,role:r.phase==="ended"?p.role:undefined})),log:r.log.slice(-10),winner:r.winner||null};}
+function note(r,s){r.log.push(s);if(r.log.length>30)r.log.shift();}
+function sendRoom(r){io.to(r.code).emit("state",publicState(r));for(const p of r.players.values())io.to(p.id).emit("private",{role:p.role,alive:p.alive,phase:r.phase});}
+function deal(r,p){p.role=r.deck.pop();p.alive=true;p.usedPotion=false;p.usedPoison=false;io.to(p.id).emit("private",{role:p.role,alive:true,phase:r.phase});}
+function winner(r){const a=alive(r),w=a.filter(p=>p.role==="المستذئب").length,o=a.length-w;if(!w)r.winner="أهل القرية";else if(w>=o)r.winner="المستذئبون";if(r.winner){r.phase="ended";note(r,`انتهت اللعبة! الفائزون: ${r.winner}`);}return !!r.winner;}
+function night(r){r.phase="night";r.day++;r.votes={};r.actions={};note(r,`حلّ الليل رقم ${r.day}...`);sendRoom(r);setTimeout(()=>resolveNight(r.code),60000);}
+function resolveNight(c){const r=rooms.get(c);if(!r||r.phase!=="night")return;const victim=r.players.get(r.actions.wolf),guard=r.actions.guard;let killed=false;if(victim?.alive&&victim.id!==guard){if(r.actions.heal===victim.id)note(r,"الساحرة أنقذت الضحية.");else{victim.alive=false;killed=true;note(r,`تم إخراج ${victim.name} من اللعبة.`);}}const poison=r.players.get(r.actions.poison);if(poison?.alive){poison.alive=false;note(r,"استُعمل السمّ على لاعب.");}r.actions={};if(winner(r)){sendRoom(r);return;}r.phase="day";note(r,killed?"طلع النهار واكتشفت القرية ضحية.":"طلع النهار ولم يُقتل أحد.");sendRoom(r);setTimeout(()=>resolveDay(c),90000);}
+function resolveDay(c){const r=rooms.get(c);if(!r||r.phase!=="day")return;const counts={};Object.values(r.votes).forEach(id=>counts[id]=(counts[id]||0)+1);const sorted=Object.entries(counts).sort((a,b)=>b[1]-a[1]);if(sorted.length&&(!sorted[1]||sorted[0][1]>sorted[1][1])){const p=r.players.get(sorted[0][0]);if(p?.alive){p.alive=false;note(r,`صوّتت القرية لإخراج ${p.name}.`);}}else note(r,"التصويت تعادل؛ لم يخرج أحد.");if(winner(r)){sendRoom(r);return;}night(r);}
+io.on("connection",socket=>{
+ socket.on("createRoom",({name,targetPlayers},cb)=>{const n=Math.max(8,Math.min(MAX_PLAYERS,Number(targetPlayers)||8)),c=newCode(),p={id:socket.id,name:String(name||"مضيف").slice(0,18),alive:true,role:null};const r={code:c,hostId:socket.id,players:new Map([[socket.id,p]]),phase:"lobby",day:0,targetPlayers:n,deck:shuffle(roleSets[n]),log:["أهلاً بكم في عيش اللحظة!"],votes:{},actions:{}};rooms.set(c,r);socket.join(c);deal(r,p);cb?.({ok:true,code:c});sendRoom(r);});
+ socket.on("joinRoom",({code,name},cb)=>{const r=rooms.get(String(code||"").toUpperCase());if(!r)return cb?.({ok:false,error:"الغرفة غير موجودة."});if(r.phase!=="lobby")return cb?.({ok:false,error:"اللعبة بدأت بالفعل."});if(r.players.size>=r.targetPlayers)return cb?.({ok:false,error:"الغرفة مكتملة."});const p={id:socket.id,name:String(name||"لاعب").slice(0,18),alive:true,role:null};r.players.set(socket.id,p);socket.join(r.code);deal(r,p);cb?.({ok:true,code:r.code});note(r,`${p.name} انضمّ إلى الغرفة.`);sendRoom(r);});
+ socket.on("startGame",cb=>{const r=[...rooms.values()].find(x=>x.hostId===socket.id);if(!r)return cb?.({ok:false,error:"أنت لست مضيف الغرفة."});if(r.phase!=="lobby")return cb?.({ok:false,error:"اللعبة بدأت بالفعل."});if(r.players.size!==r.targetPlayers)return cb?.({ok:false,error:`يلزم اكتمال ${r.targetPlayers} لاعبين.`});r.phase="night";r.day=0;note(r,"اكتمل توزيع البطاقات سرّياً. ستبدأ الجولة!");cb?.({ok:true});night(r);});
+ socket.on("action",({target,kind},cb)=>{const r=[...rooms.values()].find(x=>x.players.has(socket.id));if(!r||r.phase!=="night")return cb?.({ok:false,error:"الأدوار الليلية غير متاحة."});const p=r.players.get(socket.id),t=r.players.get(target);if(!p.alive||!t?.alive||p.id===t.id)return cb?.({ok:false,error:"اختيار غير صالح."});if(kind==="wolf"&&p.role==="المستذئب")r.actions.wolf=target;else if(kind==="vision"&&p.role==="العرّافة"){cb?.({ok:true,secret:`دور ${t.name}: ${t.role}`});return;}else if(kind==="guard"&&p.role==="الحارس")r.actions.guard=target;else if(kind==="heal"&&p.role==="الساحرة"&&!p.usedPotion){r.actions.heal=target;p.usedPotion=true;}else if(kind==="poison"&&p.role==="الساحرة"&&!p.usedPoison){r.actions.poison=target;p.usedPoison=true;}else return cb?.({ok:false,error:"هذه الحركة غير متاحة لشخصيتك."});cb?.({ok:true});});
+ socket.on("vote",({target},cb)=>{const r=[...rooms.values()].find(x=>x.players.has(socket.id)),p=r?.players.get(socket.id),t=r?.players.get(target);if(!r||r.phase!=="day"||!p?.alive||!t?.alive||p.id===t.id)return cb?.({ok:false,error:"تصويت غير صالح."});r.votes[socket.id]=target;cb?.({ok:true});if(Object.keys(r.votes).length>=alive(r).length)resolveDay(r.code);});
+ socket.on("chat:send",({text,channel},cb)=>{const r=[...rooms.values()].find(x=>x.players.has(socket.id)),p=r?.players.get(socket.id),body=String(text||"").trim().slice(0,500);if(!r||!p||!body)return cb?.({ok:false,error:"اكتب رسالة أولاً."});if(channel==="wolves"&&(r.phase==="lobby"||!p.alive||p.role!=="المستذئب"))return cb?.({ok:false,error:"الدردشة السرية للمستذئبين الأحياء فقط."});const m={name:p.name,text:body,channel:channel==="wolves"?"wolves":"room"};if(m.channel==="wolves")for(const q of alive(r).filter(x=>x.role==="المستذئب"))io.to(q.id).emit("chat:message",m);else io.to(r.code).emit("chat:message",m);cb?.({ok:true});});
+ socket.on("disconnect",()=>{for(const r of rooms.values())if(r.players.has(socket.id)){const p=r.players.get(socket.id);if(r.phase==="lobby"){r.players.delete(socket.id);if(r.hostId===socket.id)r.hostId=r.players.keys().next().value||null;}else p.alive=false;note(r,`${p.name} غادر اللعبة.`);if(r.phase!=="lobby")winner(r);sendRoom(r);}});
 });
-const port=process.env.PORT||3000;
-server.listen(port,"0.0.0.0",()=>console.log(`Game running on ${port}`));
+server.listen(process.env.PORT||3000,"0.0.0.0",()=>console.log("3ich la7dha server running"));
