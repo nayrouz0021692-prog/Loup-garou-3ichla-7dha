@@ -1,6 +1,11 @@
 
 const socket = io();
-let myRole = null, myAlive = true, roomCode = null, state = null;
+
+let myRole = null;
+let myAlive = true;
+let roomCode = null;
+let state = null;
+
 const $ = id => document.getElementById(id);
 
 function msg(t) {
@@ -9,124 +14,249 @@ function msg(t) {
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({
-    "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
   }[c]));
 }
 
 // اختيار عدد اللاعبين
 const playerSelect = document.createElement("select");
 playerSelect.id = "targetPlayers";
-playerSelect.style.cssText = "padding:12px;margin:8px;width:100%;background:#080e19;color:white;border-radius:9px";
-playerSelect.innerHTML = Array.from({length:13},(_,i)=>
-  `<option value="${i+8}">${i+8} لاعبين</option>`
-).join("");
-$("create").before(playerSelect);
+playerSelect.style.cssText =
+  "padding:12px;margin:8px;width:100%;background:#080e19;color:white;border-radius:9px";
 
+playerSelect.innerHTML = Array.from({ length: 13 }, (_, i) =>
+  `<option value="${i + 8}">${i + 8} لاعبين</option>`
+).join("");
+
+if ($("create")) {
+  $("create").before(playerSelect);
+}
+
+// الدخول إلى الغرفة
 function enter(code) {
   roomCode = code;
+
   $("entry").classList.add("hidden");
   $("game").classList.remove("hidden");
+
   $("roomLabel").textContent = "الغرفة: " + code;
+
   history.replaceState({}, "", "?room=" + code);
+
   createChat();
 }
 
+// إنشاء غرفة
 $("create").onclick = () => {
   socket.emit("createRoom", {
     name: $("name").value,
     targetPlayers: Number(playerSelect.value)
   }, r => {
     if (!r.ok) return msg(r.error);
+
     enter(r.code);
     msg("تم إنشاء الغرفة! ابعث الرابط لأصحابك.");
   });
 };
 
+// الانضمام إلى غرفة
 $("join").onclick = () => {
   socket.emit("joinRoom", {
     code: $("code").value,
     name: $("name").value
   }, r => {
     if (!r.ok) return msg(r.error);
+
     enter(r.code);
   });
 };
 
+// رابط الغرفة
 const params = new URLSearchParams(location.search);
-if (params.get("room")) $("code").value = params.get("room");
 
-$("start").onclick = () =>
+if (params.get("room")) {
+  $("code").value = params.get("room");
+}
+
+// بداية اللعبة
+$("start").onclick = () => {
   socket.emit("startGame", r => {
     if (!r.ok) alert(r.error);
   });
+};
 
-// إنشاء الدردشة
+// =================================
+// دردشة عيش اللحظة
+// =================================
+
 function createChat() {
   if ($("chatPanel")) return;
 
   const panel = document.createElement("section");
+
   panel.id = "chatPanel";
   panel.className = "panel";
   panel.style.marginTop = "20px";
 
   panel.innerHTML = `
     <h2>💬 دردشة عيش اللحظة</h2>
-    <select id="chatChannel" style="width:100%;padding:12px;background:#080e19;color:white;border-radius:9px">
+
+    <select id="chatChannel"
+      style="width:100%;padding:12px;background:#080e19;color:white;border-radius:9px">
+
       <option value="room">الدردشة العامة</option>
-      <option value="wolves">الدردشة السرية للمستذئبين</option>
+      <option value="wolves" hidden>
+        الدردشة السرية للمستذئبين
+      </option>
+
     </select>
-    <div id="chatMessages" style="height:220px;overflow-y:auto;background:#080e19;padding:12px;border-radius:10px;margin:12px 0"></div>
-    <input id="chatInput" maxlength="500" placeholder="اكتب رسالتك..." style="width:100%;padding:12px;box-sizing:border-box">
-    <button id="chatSend" style="margin-top:10px">إرسال</button>
+
+    <div id="chatMessages"
+      style="height:220px;overflow-y:auto;background:#080e19;padding:12px;border-radius:10px;margin:12px 0">
+    </div>
+
+    <input id="chatInput"
+      maxlength="500"
+      placeholder="اكتب رسالتك..."
+      style="width:100%;padding:12px;box-sizing:border-box">
+
+    <button id="chatSend" style="margin-top:10px">
+      إرسال
+    </button>
   `;
 
   $("game").append(panel);
 
   $("chatSend").onclick = sendChat;
+
   $("chatInput").addEventListener("keydown", e => {
     if (e.key === "Enter") sendChat();
   });
+
+  updateChat();
 }
 
+// إظهار الدردشة المناسبة
+function updateChat() {
+  const channel = $("chatChannel");
+
+  if (!channel) return;
+
+  const wolfOption =
+    channel.querySelector('option[value="wolves"]');
+
+  const allowed =
+    myRole === "المستذئب" &&
+    myAlive &&
+    state?.phase !== "lobby";
+
+  wolfOption.hidden = !allowed;
+
+  if (!allowed && channel.value === "wolves") {
+    channel.value = "room";
+  }
+}
+
+// إرسال رسالة
 function sendChat() {
   const input = $("chatInput");
+  const channel = $("chatChannel");
+
+  if (!input || !channel) return;
+
   const text = input.value.trim();
+
   if (!text) return;
 
+  if (
+    channel.value === "wolves" &&
+    !(myRole === "المستذئب" && myAlive)
+  ) {
+    alert("الدردشة السرية للمستذئبين الأحياء فقط.");
+    return;
+  }
+
+  $("chatSend").disabled = true;
+
   socket.emit("chat:send", {
-    text,
-    channel: $("chatChannel").value
-  }, r => {
-    if (!r?.ok) alert(r?.error || "تعذّر إرسال الرسالة.");
-    else input.value = "";
+    text: text,
+    channel: channel.value
+  }, result => {
+
+    $("chatSend").disabled = false;
+
+    if (!result || !result.ok) {
+      alert(result?.error || "تعذّر إرسال الرسالة.");
+      return;
+    }
+
+    input.value = "";
   });
 }
 
-socket.on("chat:message", m => {
+// استقبال الرسائل
+socket.on("chat:message", message => {
+
+  if (
+    message.channel === "wolves" &&
+    !(myRole === "المستذئب" && myAlive)
+  ) {
+    return;
+  }
+
   const box = $("chatMessages");
+
   if (!box) return;
 
   const line = document.createElement("div");
-  line.style.cssText = "padding:6px;border-bottom:1px solid #30394a";
-  line.innerHTML = `<b>${escapeHtml(m.name)}:</b> ${escapeHtml(m.text)}`;
+
+  line.style.cssText =
+    "padding:8px;border-bottom:1px solid #30394a;overflow-wrap:anywhere";
+
+  const name = document.createElement("b");
+  name.textContent = message.name + ": ";
+
+  const content = document.createElement("span");
+  content.textContent = message.text;
+
+  line.append(name, content);
+
   box.append(line);
+
   box.scrollTop = box.scrollHeight;
 });
 
+// =================================
+// معلومات اللاعب السرية
+// =================================
+
 socket.on("private", p => {
+
   myRole = p.role;
   myAlive = p.alive;
 
-  $("role").textContent = p.role || "بانتظار بطاقتك";
+  $("role").textContent =
+    p.role || "بانتظار بطاقتك";
+
   $("privateInfo").textContent = p.alive
     ? "هذه شخصيتك السرّية. ما تكشفها لحتى حد!"
     : "خرجت من اللعبة.";
 
   updateChat();
+
   renderActions();
 });
 
+// =================================
+// تحديث حالة اللعبة
+// =================================
+
 socket.on("state", s => {
+
   state = s;
   roomCode = s.code;
 
@@ -139,7 +269,8 @@ socket.on("state", s => {
     s.phase === "day" ? "☀️ النهار " + s.day :
     "🏆 انتهت اللعبة";
 
-  $("start").classList.toggle("hidden",
+  $("start").classList.toggle(
+    "hidden",
     !(s.phase === "lobby" && s.hostId === socket.id)
   );
 
@@ -156,30 +287,25 @@ socket.on("state", s => {
 
   updateChat();
 
-  if (s.winner) alert("الفائزون: " + s.winner);
+  if (s.winner) {
+    alert("الفائزون: " + s.winner);
+  }
 
   renderActions();
 });
 
-function updateChat() {
-  const channel = $("chatChannel");
-  if (!channel) return;
-
-  const wolfOption = channel.querySelector('option[value="wolves"]');
-  const allowed = myRole === "المستذئب" && myAlive && state?.phase !== "lobby";
-
-  wolfOption.hidden = !allowed;
-
-  if (!allowed && channel.value === "wolves") {
-    channel.value = "room";
-  }
-}
+// =================================
+// أدوار اللاعبين والحركات
+// =================================
 
 function renderActions() {
+
   if (!state) return;
 
   const area = $("actionArea");
+
   area.innerHTML = "";
+
   if (!myAlive) return;
 
   const candidates = state.players.filter(p =>
@@ -187,6 +313,7 @@ function renderActions() {
   );
 
   function add(label, kind) {
+
     const wrap = document.createElement("div");
     const select = document.createElement("select");
 
@@ -200,17 +327,26 @@ function renderActions() {
       ).join("");
 
     const b = document.createElement("button");
+
     b.textContent = label;
 
     b.onclick = () => {
-      if (!select.value) return alert("اختار لاعباً");
+
+      if (!select.value) {
+        return alert("اختار لاعباً");
+      }
 
       socket.emit("action", {
         target: select.value,
-        kind
+        kind: kind
       }, r => {
-        if (r?.secret) alert(r.secret);
-        else if (!r?.ok) alert(r?.error || "تعذّر تنفيذ الحركة");
+
+        if (r?.secret) {
+          alert(r.secret);
+        } else if (!r?.ok) {
+          alert(r?.error || "تعذّر تنفيذ الحركة");
+        }
+
       });
     };
 
@@ -219,19 +355,31 @@ function renderActions() {
   }
 
   if (state.phase === "night") {
-    if (myRole === "المستذئب") add("اختيار ضحية", "wolf");
-    if (myRole === "العرّافة") add("كشف الشخصية", "vision");
-    if (myRole === "الحارس") add("حماية لاعب", "guard");
+
+    if (myRole === "المستذئب") {
+      add("اختيار ضحية", "wolf");
+    }
+
+    if (myRole === "العرّافة") {
+      add("كشف الشخصية", "vision");
+    }
+
+    if (myRole === "الحارس") {
+      add("حماية لاعب", "guard");
+    }
 
     if (myRole === "الساحرة") {
       add("استعمال جرعة الإنقاذ", "heal");
       add("استعمال السمّ", "poison");
     }
 
-    if (myRole === "الفضائي") add("اختيار لاعب", "alien");
+    if (myRole === "الفضائي") {
+      add("اختيار لاعب", "alien");
+    }
   }
 
   if (state.phase === "day") {
+
     const wrap = document.createElement("div");
     const select = document.createElement("select");
     const b = document.createElement("button");
@@ -246,11 +394,21 @@ function renderActions() {
       ).join("");
 
     b.textContent = "تأكيد التصويت";
-    b.onclick = () => {
-      if (!select.value) return alert("اختار لاعباً");
 
-      socket.emit("vote", {target:select.value}, r => {
-        if (!r?.ok) alert(r?.error || "تعذّر التصويت");
+    b.onclick = () => {
+
+      if (!select.value) {
+        return alert("اختار لاعباً");
+      }
+
+      socket.emit("vote", {
+        target: select.value
+      }, r => {
+
+        if (!r?.ok) {
+          alert(r?.error || "تعذّر التصويت");
+        }
+
       });
     };
 
@@ -258,82 +416,3 @@ function renderActions() {
     area.append(wrap);
   }
 }
-
-// ===== دردشة عيش اللحظة =====
-
-function updateChatVisibility() {
-  const publicChat = document.getElementById("publicChat");
-  const wolvesChat = document.getElementById("wolvesChat");
-
-  if (publicChat) publicChat.classList.remove("hidden");
-
-  if (wolvesChat) {
-    wolvesChat.classList.toggle(
-      "hidden",
-      !(myRole === "المستذئب" && myAlive)
-    );
-  }
-}
-
-function showChatMessage(message) {
-  const box = message.channel === "wolves"
-    ? document.getElementById("wolvesMessages")
-    : document.getElementById("publicMessages");
-
-  if (!box) return;
-
-  const item = document.createElement("div");
-  item.className = "chat-message";
-
-  const name = document.createElement("strong");
-  name.textContent = message.name + ": ";
-
-  const content = document.createElement("span");
-  content.textContent = message.text;
-
-  item.append(name, content);
-  box.appendChild(item);
-  box.scrollTop = box.scrollHeight;
-}
-
-socket.on("chat:message", message => {
-  if (message.channel === "wolves" &&
-      !(myRole === "المستذئب" && myAlive)) return;
-
-  showChatMessage(message);
-});
-
-function sendChat(textId, channel) {
-  const input = document.getElementById(textId);
-  const text = input.value.trim();
-
-  if (!text) return;
-
-  socket.emit("chat:send", { text, channel }, result => {
-    if (!result?.ok) {
-      alert(result?.error || "تعذّر إرسال الرسالة");
-      return;
-    }
-    input.value = "";
-  });
-}
-
-document.getElementById("publicSend").onclick =
-  () => sendChat("publicText", "room");
-
-document.getElementById("wolvesSend").onclick = () => {
-  if (myRole !== "المستذئب" || !myAlive) return;
-  sendChat("wolvesText", "wolves");
-};
-
-document.getElementById("publicText").addEventListener("keydown", event => {
-  if (event.key === "Enter") sendChat("publicText", "room");
-});
-
-document.getElementById("wolvesText").addEventListener("keydown", event => {
-  if (event.key === "Enter" && myRole === "المستذئب" && myAlive) {
-    sendChat("wolvesText", "wolves");
-  }
-});
-
-updateChatVisibility();
