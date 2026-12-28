@@ -1,16 +1,260 @@
-const socket=io();let myRole=null,myAlive=true,roomCode=null,isHost=false,state=null;
-const $=id=>document.getElementById(id);
-function msg(t){$("msg").textContent=t}
-function enter(code){roomCode=code;$("entry").classList.add("hidden");$("game").classList.remove("hidden");$("roomLabel").textContent="الغرفة: "+code;history.replaceState({}, "", "?room="+code)}
-$("create").onclick=()=>socket.emit("createRoom",{name:$("name").value},r=>{if(!r.ok)return msg(r.error);isHost=true;enter(r.code);msg("تم إنشاء الغرفة! ابعث الرمز لأصحابك.");});
-$("join").onclick=()=>socket.emit("joinRoom",{code:$("code").value,name:$("name").value},r=>{if(!r.ok)return msg(r.error);enter(r.code);});
-const params=new URLSearchParams(location.search);if(params.get("room")){$("code").value=params.get("room")}
-$("start").onclick=()=>socket.emit("startGame",r=>{if(!r.ok)alert(r.error)});
-socket.on("private",p=>{myRole=p.role;myAlive=p.alive;$("role").textContent=p.role||"بانتظار بداية اللعبة";$("privateInfo").textContent=p.alive?"هذه شخصيتك السرّية. ما تكشفها لحتى حد!":"خرجت من اللعبة.";renderActions()});
-socket.on("state",s=>{state=s;roomCode=s.code;$("roomLabel").textContent="الغرفة: "+s.code+" — انسخ الرابط وابعثه";$("phase").textContent=s.phase==="lobby"?"قاعة الانتظار":s.phase==="night"?"🌙 الليل "+s.day:s.phase==="day"?"☀️ النهار "+s.day:"🏆 انتهت اللعبة";$("start").classList.toggle("hidden",!(s.phase==="lobby"&&s.hostId===socket.id));$("players").innerHTML=s.players.map(p=>`<div class="player ${p.alive?"":"dead"}">${escapeHtml(p.name)}<small>${p.alive?"في اللعبة":"خرج"}</small></div>`).join("");$("log").innerHTML=s.log.map(x=>"<div>• "+escapeHtml(x)+"</div>").join("");if(s.winner)alert("الفائزون: "+s.winner);renderActions()});
-function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-function renderActions(){if(!state)return;const area=$("actionArea");area.innerHTML="";if(!myAlive)return;
-const candidates=state.players.filter(p=>p.alive&&p.id!==socket.id);
-function add(label,kind){const wrap=document.createElement("div");const select=document.createElement("select");select.style.cssText="width:100%;padding:12px;background:#080e19;color:white;border-radius:9px;font:inherit";select.innerHTML='<option value="">اختر لاعباً</option>'+candidates.map(p=>`<option value="${p.id}">${escapeHtml(p.name)}</option>`).join("");const b=document.createElement("button");b.textContent=label;b.onclick=()=>{if(!select.value)return alert("اختار لاعباً");socket.emit("action",{target:select.value,kind},r=>{if(r?.secret)alert(r.secret);else if(!r?.ok)alert(r?.error||"تم");});};wrap.append(select,b);area.append(wrap)}
-if(state.phase==="night"){if(myRole==="المستذئب")add("اختيار ضحية","wolf");if(myRole==="العرّافة")add("كشف الشخصية","vision");if(myRole==="الحارس")add("حماية لاعب","guard");if(myRole==="الساحرة"){add("استعمال جرعة الإنقاذ","heal");add("استعمال السمّ","poison")}if(myRole==="الفضائي")add("اختيار لاعب","alien")}
-if(state.phase==="day"){const wrap=document.createElement("div"),sel=document.createElement("select"),b=document.createElement("button");sel.style.cssText="width:100%;padding:12px;background:#080e19;color:white;border-radius:9px;font:inherit";sel.innerHTML='<option value="">صوّت لإخراج لاعب</option>'+candidates.map(p=>`<option value="${p.id}">${escapeHtml(p.name)}</option>`).join("");b.textContent="تأكيد التصويت";b.onclick=()=>socket.emit("vote",{target:sel.value},r=>{if(!r.ok)alert(r.error)});wrap.append(sel,b);area.append(wrap)}}
+
+const socket = io();
+let myRole = null, myAlive = true, roomCode = null, state = null;
+const $ = id => document.getElementById(id);
+
+function msg(t) {
+  if ($("msg")) $("msg").textContent = t;
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({
+    "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
+  }[c]));
+}
+
+// اختيار عدد اللاعبين
+const playerSelect = document.createElement("select");
+playerSelect.id = "targetPlayers";
+playerSelect.style.cssText = "padding:12px;margin:8px;width:100%;background:#080e19;color:white;border-radius:9px";
+playerSelect.innerHTML = Array.from({length:13},(_,i)=>
+  `<option value="${i+8}">${i+8} لاعبين</option>`
+).join("");
+$("create").before(playerSelect);
+
+function enter(code) {
+  roomCode = code;
+  $("entry").classList.add("hidden");
+  $("game").classList.remove("hidden");
+  $("roomLabel").textContent = "الغرفة: " + code;
+  history.replaceState({}, "", "?room=" + code);
+  createChat();
+}
+
+$("create").onclick = () => {
+  socket.emit("createRoom", {
+    name: $("name").value,
+    targetPlayers: Number(playerSelect.value)
+  }, r => {
+    if (!r.ok) return msg(r.error);
+    enter(r.code);
+    msg("تم إنشاء الغرفة! ابعث الرابط لأصحابك.");
+  });
+};
+
+$("join").onclick = () => {
+  socket.emit("joinRoom", {
+    code: $("code").value,
+    name: $("name").value
+  }, r => {
+    if (!r.ok) return msg(r.error);
+    enter(r.code);
+  });
+};
+
+const params = new URLSearchParams(location.search);
+if (params.get("room")) $("code").value = params.get("room");
+
+$("start").onclick = () =>
+  socket.emit("startGame", r => {
+    if (!r.ok) alert(r.error);
+  });
+
+// إنشاء الدردشة
+function createChat() {
+  if ($("chatPanel")) return;
+
+  const panel = document.createElement("section");
+  panel.id = "chatPanel";
+  panel.className = "panel";
+  panel.style.marginTop = "20px";
+
+  panel.innerHTML = `
+    <h2>💬 دردشة عيش اللحظة</h2>
+    <select id="chatChannel" style="width:100%;padding:12px;background:#080e19;color:white;border-radius:9px">
+      <option value="room">الدردشة العامة</option>
+      <option value="wolves">الدردشة السرية للمستذئبين</option>
+    </select>
+    <div id="chatMessages" style="height:220px;overflow-y:auto;background:#080e19;padding:12px;border-radius:10px;margin:12px 0"></div>
+    <input id="chatInput" maxlength="500" placeholder="اكتب رسالتك..." style="width:100%;padding:12px;box-sizing:border-box">
+    <button id="chatSend" style="margin-top:10px">إرسال</button>
+  `;
+
+  $("game").append(panel);
+
+  $("chatSend").onclick = sendChat;
+  $("chatInput").addEventListener("keydown", e => {
+    if (e.key === "Enter") sendChat();
+  });
+}
+
+function sendChat() {
+  const input = $("chatInput");
+  const text = input.value.trim();
+  if (!text) return;
+
+  socket.emit("chat:send", {
+    text,
+    channel: $("chatChannel").value
+  }, r => {
+    if (!r?.ok) alert(r?.error || "تعذّر إرسال الرسالة.");
+    else input.value = "";
+  });
+}
+
+socket.on("chat:message", m => {
+  const box = $("chatMessages");
+  if (!box) return;
+
+  const line = document.createElement("div");
+  line.style.cssText = "padding:6px;border-bottom:1px solid #30394a";
+  line.innerHTML = `<b>${escapeHtml(m.name)}:</b> ${escapeHtml(m.text)}`;
+  box.append(line);
+  box.scrollTop = box.scrollHeight;
+});
+
+socket.on("private", p => {
+  myRole = p.role;
+  myAlive = p.alive;
+
+  $("role").textContent = p.role || "بانتظار بطاقتك";
+  $("privateInfo").textContent = p.alive
+    ? "هذه شخصيتك السرّية. ما تكشفها لحتى حد!"
+    : "خرجت من اللعبة.";
+
+  updateChat();
+  renderActions();
+});
+
+socket.on("state", s => {
+  state = s;
+  roomCode = s.code;
+
+  $("roomLabel").textContent =
+    `الغرفة: ${s.code} — ${s.players.length}/${s.targetPlayers} لاعبين`;
+
+  $("phase").textContent =
+    s.phase === "lobby" ? "قاعة الانتظار" :
+    s.phase === "night" ? "🌙 الليل " + s.day :
+    s.phase === "day" ? "☀️ النهار " + s.day :
+    "🏆 انتهت اللعبة";
+
+  $("start").classList.toggle("hidden",
+    !(s.phase === "lobby" && s.hostId === socket.id)
+  );
+
+  $("players").innerHTML = s.players.map(p =>
+    `<div class="player ${p.alive ? "" : "dead"}">
+      ${escapeHtml(p.name)}
+      <small>${p.alive ? "في اللعبة" : "خرج"}</small>
+    </div>`
+  ).join("");
+
+  $("log").innerHTML = s.log.map(x =>
+    "<div>• " + escapeHtml(x) + "</div>"
+  ).join("");
+
+  updateChat();
+
+  if (s.winner) alert("الفائزون: " + s.winner);
+
+  renderActions();
+});
+
+function updateChat() {
+  const channel = $("chatChannel");
+  if (!channel) return;
+
+  const wolfOption = channel.querySelector('option[value="wolves"]');
+  const allowed = myRole === "المستذئب" && myAlive && state?.phase !== "lobby";
+
+  wolfOption.hidden = !allowed;
+
+  if (!allowed && channel.value === "wolves") {
+    channel.value = "room";
+  }
+}
+
+function renderActions() {
+  if (!state) return;
+
+  const area = $("actionArea");
+  area.innerHTML = "";
+  if (!myAlive) return;
+
+  const candidates = state.players.filter(p =>
+    p.alive && p.id !== socket.id
+  );
+
+  function add(label, kind) {
+    const wrap = document.createElement("div");
+    const select = document.createElement("select");
+
+    select.style.cssText =
+      "width:100%;padding:12px;background:#080e19;color:white;border-radius:9px;font:inherit";
+
+    select.innerHTML =
+      '<option value="">اختر لاعباً</option>' +
+      candidates.map(p =>
+        `<option value="${p.id}">${escapeHtml(p.name)}</option>`
+      ).join("");
+
+    const b = document.createElement("button");
+    b.textContent = label;
+
+    b.onclick = () => {
+      if (!select.value) return alert("اختار لاعباً");
+
+      socket.emit("action", {
+        target: select.value,
+        kind
+      }, r => {
+        if (r?.secret) alert(r.secret);
+        else if (!r?.ok) alert(r?.error || "تعذّر تنفيذ الحركة");
+      });
+    };
+
+    wrap.append(select, b);
+    area.append(wrap);
+  }
+
+  if (state.phase === "night") {
+    if (myRole === "المستذئب") add("اختيار ضحية", "wolf");
+    if (myRole === "العرّافة") add("كشف الشخصية", "vision");
+    if (myRole === "الحارس") add("حماية لاعب", "guard");
+
+    if (myRole === "الساحرة") {
+      add("استعمال جرعة الإنقاذ", "heal");
+      add("استعمال السمّ", "poison");
+    }
+
+    if (myRole === "الفضائي") add("اختيار لاعب", "alien");
+  }
+
+  if (state.phase === "day") {
+    const wrap = document.createElement("div");
+    const select = document.createElement("select");
+    const b = document.createElement("button");
+
+    select.style.cssText =
+      "width:100%;padding:12px;background:#080e19;color:white;border-radius:9px";
+
+    select.innerHTML =
+      '<option value="">صوّت لإخراج لاعب</option>' +
+      candidates.map(p =>
+        `<option value="${p.id}">${escapeHtml(p.name)}</option>`
+      ).join("");
+
+    b.textContent = "تأكيد التصويت";
+    b.onclick = () => {
+      if (!select.value) return alert("اختار لاعباً");
+
+      socket.emit("vote", {target:select.value}, r => {
+        if (!r?.ok) alert(r?.error || "تعذّر التصويت");
+      });
+    };
+
+    wrap.append(select, b);
+    area.append(wrap);
+  }
+}
