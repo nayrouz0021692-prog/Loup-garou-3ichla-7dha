@@ -258,3 +258,82 @@ function renderActions() {
     area.append(wrap);
   }
 }
+
+// ===== دردشة عيش اللحظة =====
+
+function updateChatVisibility() {
+  const publicChat = document.getElementById("publicChat");
+  const wolvesChat = document.getElementById("wolvesChat");
+
+  if (publicChat) publicChat.classList.remove("hidden");
+
+  if (wolvesChat) {
+    wolvesChat.classList.toggle(
+      "hidden",
+      !(myRole === "المستذئب" && myAlive)
+    );
+  }
+}
+
+function showChatMessage(message) {
+  const box = message.channel === "wolves"
+    ? document.getElementById("wolvesMessages")
+    : document.getElementById("publicMessages");
+
+  if (!box) return;
+
+  const item = document.createElement("div");
+  item.className = "chat-message";
+
+  const name = document.createElement("strong");
+  name.textContent = message.name + ": ";
+
+  const content = document.createElement("span");
+  content.textContent = message.text;
+
+  item.append(name, content);
+  box.appendChild(item);
+  box.scrollTop = box.scrollHeight;
+}
+
+socket.on("chat:message", message => {
+  if (message.channel === "wolves" &&
+      !(myRole === "المستذئب" && myAlive)) return;
+
+  showChatMessage(message);
+});
+
+function sendChat(textId, channel) {
+  const input = document.getElementById(textId);
+  const text = input.value.trim();
+
+  if (!text) return;
+
+  socket.emit("chat:send", { text, channel }, result => {
+    if (!result?.ok) {
+      alert(result?.error || "تعذّر إرسال الرسالة");
+      return;
+    }
+    input.value = "";
+  });
+}
+
+document.getElementById("publicSend").onclick =
+  () => sendChat("publicText", "room");
+
+document.getElementById("wolvesSend").onclick = () => {
+  if (myRole !== "المستذئب" || !myAlive) return;
+  sendChat("wolvesText", "wolves");
+};
+
+document.getElementById("publicText").addEventListener("keydown", event => {
+  if (event.key === "Enter") sendChat("publicText", "room");
+});
+
+document.getElementById("wolvesText").addEventListener("keydown", event => {
+  if (event.key === "Enter" && myRole === "المستذئب" && myAlive) {
+    sendChat("wolvesText", "wolves");
+  }
+});
+
+updateChatVisibility();
