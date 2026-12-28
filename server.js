@@ -29,7 +29,7 @@ const newCode=()=>randomBytes(3).toString("hex").toUpperCase();
 const alive=r=>[...r.players.values()].filter(p=>p.alive);
 function publicState(r){return {code:r.code,phase:r.phase,day:r.day,hostId:r.hostId,targetPlayers:r.targetPlayers,players:[...r.players.values()].map(p=>({id:p.id,name:p.name,alive:p.alive,hasCard:!!p.role,role:r.phase==="ended"?p.role:undefined})),log:r.log.slice(-10),winner:r.winner||null};}
 function note(r,s){r.log.push(s);if(r.log.length>30)r.log.shift();}
-function sendRoom(r){io.to(r.code).emit("state",publicState(r));for(const p of r.players.values())io.to(p.id).emit("private",{role:p.role,alive:p.alive,phase:r.phase});}
+function sendRoom(r){else for(const q of r.players.values())io.to(q.id).emit("chat:message",m);;for(const p of r.players.values())io.to(p.id).emit("private",{role:p.role,alive:p.alive,phase:r.phase});}
 function deal(r,p){p.role=r.deck.pop();p.alive=true;p.usedPotion=false;p.usedPoison=false;io.to(p.id).emit("private",{role:p.role,alive:true,phase:r.phase});}
 function winner(r){const a=alive(r),w=a.filter(p=>p.role==="المستذئب").length,o=a.length-w;if(!w)r.winner="أهل القرية";else if(w>=o)r.winner="المستذئبون";if(r.winner){r.phase="ended";note(r,`انتهت اللعبة! الفائزون: ${r.winner}`);}return !!r.winner;}
 function night(r){r.phase="night";r.day++;r.votes={};r.actions={};note(r,`حلّ الليل رقم ${r.day}...`);sendRoom(r);setTimeout(()=>resolveNight(r.code),60000);}
