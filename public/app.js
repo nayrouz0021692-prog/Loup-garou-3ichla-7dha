@@ -238,14 +238,16 @@ socket.on("private", p => {
 
   myRole = p.role;
   myAlive = p.alive;
-
   $("role").textContent =
     p.role || "بانتظار بطاقتك";
 
   $("privateInfo").textContent = p.alive
     ? "هذه شخصيتك السرّية. ما تكشفها لحتى حد!"
     : "خرجت من اللعبة.";
-
+if (p.role === "المستذئب" && p.wolves?.length) {
+  $("privateInfo").textContent +=
+    "\n🐺 فريقك: " + p.wolves.map(w => w.name).join("، ");
+}
   updateChat();
 
   renderActions();
