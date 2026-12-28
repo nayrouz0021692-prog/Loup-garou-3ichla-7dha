@@ -29,11 +29,92 @@ const newCode=()=>randomBytes(3).toString("hex").toUpperCase();
 const alive=r=>[...r.players.values()].filter(p=>p.alive);
 function publicState(r){return {code:r.code,phase:r.phase,day:r.day,hostId:r.hostId,targetPlayers:r.targetPlayers,players:[...r.players.values()].map(p=>({id:p.id,name:p.name,alive:p.alive,hasCard:!!p.role,role:r.phase==="ended"?p.role:undefined})),log:r.log.slice(-10),winner:r.winner||null};}
 function note(r,s){r.log.push(s);if(r.log.length>30)r.log.shift();}
-function sendRoom(r){else for(const q of r.players.values())io.to(q.id).emit("chat:message",m);;for(const p of r.players.values())io.to(p.id).emit("private",{role:p.role,alive:p.alive,phase:r.phase});}
+
+function sendRoom(r) {
+  for (const p of r.players.values()) {
+    const wolves = p.role === "المستذئب" && p.alive
+      ? alive(r)
+          .filter(x => x.role === "المستذئب")
+          .map(x => ({ id: x.id, name: x.name }))
+      : [];
+
+    io.to(p.id).emit("private", {
+      role: p.role,
+      alive: p.alive,
+      phase: r.phase,
+      wolves
+    });
+  }
+
+  io.to(r.code).emit("state", publicState(r));
+}
 function deal(r,p){p.role=r.deck.pop();p.alive=true;p.usedPotion=false;p.usedPoison=false;io.to(p.id).emit("private",{role:p.role,alive:true,phase:r.phase});}
 function winner(r){const a=alive(r),w=a.filter(p=>p.role==="المستذئب").length,o=a.length-w;if(!w)r.winner="أهل القرية";else if(w>=o)r.winner="المستذئبون";if(r.winner){r.phase="ended";note(r,`انتهت اللعبة! الفائزون: ${r.winner}`);}return !!r.winner;}
-function night(r){r.phase="night";r.day++;r.votes={};r.actions={};note(r,`حلّ الليل رقم ${r.day}...`);sendRoom(r);setTimeout(()=>resolveNight(r.code),60000);}
-function resolveNight(c){const r=rooms.get(c);if(!r||r.phase!=="night")return;const victim=r.players.get(r.actions.wolf),guard=r.actions.guard;let killed=false;if(victim?.alive&&victim.id!==guard){if(r.actions.heal===victim.id)note(r,"الساحرة أنقذت الضحية.");else{victim.alive=false;killed=true;note(r,`تم إخراج ${victim.name} من اللعبة.`);}}const poison=r.players.get(r.actions.poison);if(poison?.alive){poison.alive=false;note(r,"استُعمل السمّ على لاعب.");}r.actions={};if(winner(r)){sendRoom(r);return;}r.phase="day";note(r,killed?"طلع النهار واكتشفت القرية ضحية.":"طلع النهار ولم يُقتل أحد.");sendRoom(r);setTimeout(()=>resolveDay(c),90000);}
+
+function resolveNight(c) {
+  const r = rooms.get(c);
+  if (!r || r.phase !== "night") return;
+
+  const wolfVotes = r.actions.wolfVotes || {};
+  const counts = {};
+
+  for (const [wolfId, targetId] of Object.entries(wolfVotes)) {
+    const wolf = r.players.get(wolfId);
+    const target = r.players.get(targetId);
+
+    if (
+      wolf?.alive &&
+      wolf.role === "المستذئب" &&
+      target?.alive &&
+      target.role !== "المستذئب"
+    ) {
+      counts[targetId] = (counts[targetId] || 0) + 1;
+    }
+  }
+
+  const sorted = Object.entries(counts)
+    .sort((a, b) => b[1] - a[1]);
+
+  let victim = null;
+
+  if (sorted.length && (!sorted[1] || sorted[0][1] > sorted[1][1])) {
+    victim = r.players.get(sorted[0][0]);
+  } else if (sorted.length) {
+    note(r, "تعادل تصويت المستذئبين؛ لم يُقتل أحد.");
+  }
+
+  const guard = r.actions.guard;
+  let killed = false;
+
+  if (victim?.alive && victim.id === guard) {
+    note(r, "الحارس نجح في حماية الضحية.");
+  } else if (victim?.alive && r.actions.heal === victim.id) {
+    note(r, "الساحرة أنقذت الضحية.");
+  } else if (victim?.alive) {
+    victim.alive = false;
+    killed = true;
+    note(r, `تم إخراج ${victim.name} من اللعبة.`);
+  }
+
+  const poison = r.players.get(r.actions.poison);
+
+  if (poison?.alive) {
+    poison.alive = false;
+    note(r, `استُعمل السمّ على ${poison.name}.`);
+  }
+
+  r.actions = {};
+
+  if (winner(r)) {
+    sendRoom(r);
+    return;
+  }
+
+  r.phase = "day";
+  note(r, killed ? "طلع النهار واكتشفت القرية ضحية." : "طلع النهار ولم يُقتل أحد.");
+  sendRoom(r);
+  setTimeout(() => resolveDay(c), 90000);
+}
 function resolveDay(c){const r=rooms.get(c);if(!r||r.phase!=="day")return;const counts={};Object.values(r.votes).forEach(id=>counts[id]=(counts[id]||0)+1);const sorted=Object.entries(counts).sort((a,b)=>b[1]-a[1]);if(sorted.length&&(!sorted[1]||sorted[0][1]>sorted[1][1])){const p=r.players.get(sorted[0][0]);if(p?.alive){p.alive=false;note(r,`صوّتت القرية لإخراج ${p.name}.`);}}else note(r,"التصويت تعادل؛ لم يخرج أحد.");if(winner(r)){sendRoom(r);return;}night(r);}
 io.on("connection",socket=>{
  socket.on("createRoom",({name,targetPlayers},cb)=>{const n=Math.max(8,Math.min(MAX_PLAYERS,Number(targetPlayers)||8)),c=newCode(),p={id:socket.id,name:String(name||"مضيف").slice(0,18),alive:true,role:null};const r={code:c,hostId:socket.id,players:new Map([[socket.id,p]]),phase:"lobby",day:0,targetPlayers:n,deck:shuffle(roleSets[n]),log:["أهلاً بكم في عيش اللحظة!"],votes:{},actions:{}};rooms.set(c,r);socket.join(c);deal(r,p);cb?.({ok:true,code:c});sendRoom(r);});
