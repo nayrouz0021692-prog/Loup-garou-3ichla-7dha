@@ -167,30 +167,46 @@ function resolveNight(c) {
     note(r, "تعادل تصويت المستذئبين؛ لم يُقتل أحد.");
   }
 
-  const guard = r.actions.guard;
-let killed = false;
+  let killed = false;
 
-if (victim?.alive && victim.id === guard) {
-  // الحارس حمى الضحية
-} else if (victim?.alive && r.actions.heal === victim.id) {
-  // الساحرة أنقذت الضحية
-} else if (victim?.alive) {
-  victim.alive = false;
-  killed = true;
-  note(r, "تم إخراج لاعب من اللعبة.");
-}
+  if (victim?.alive) {
+    if (victim.id === r.actions.guard) {
+      note(r, "الحارس نجح في حماية الضحية.");
+    } else if (victim.id === r.actions.heal) {
+      note(r, "الساحرة أنقذت الضحية.");
+    } else {
+      victim.alive = false;
+      killed = true;
+      note(r, "تم إخراج لاعب من اللعبة.");
+    }
+  }
 
-const poison = r.players.get(r.actions.poison);
+  const poison = r.players.get(r.actions.poison);
 
-if (poison?.alive) {
-  poison.alive = false;
-  killed = true;
-}
+  if (poison?.alive) {
+    poison.alive = false;
+    killed = true;
+    note(r, "الساحرة استعملت السمّ.");
+  }
 
   r.actions = {};
 
   if (winner(r)) {
     sendRoom(r);
+    return;
+  }
+
+  r.phase = "day";
+  note(
+    r,
+    killed
+      ? "طلع النهار واكتشفت القرية ضحية."
+      : "طلع النهار ولم يُقتل أحد."
+  );
+
+  sendRoom(r);
+  setTimeout(() => resolveDay(c), 90000);
+}
     return;
   }
 
