@@ -196,8 +196,6 @@ function sendChat() {
 
     input.value = "";
   });
-}
-
 // استقبال الرسائل
 socket.on("chat:message", message => {
 
