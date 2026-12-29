@@ -379,7 +379,14 @@ function renderActions() {
       add("اختيار لاعب", "alien");
     }
   }
+if (myRole === "الراعي") {
+  add("🐑 إرسال النعجة", "shepherd");
+}
 
+if (myRole === "الدب") {
+  add("🐻 فحص اللاعب الأول", "bear");
+  add("🐻 فحص اللاعب الثاني", "bear");
+}
   if (state.phase === "day") {
 
     const wrap = document.createElement("div");
