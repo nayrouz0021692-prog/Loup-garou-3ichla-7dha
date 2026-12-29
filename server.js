@@ -194,27 +194,53 @@ if (r.phase === "hunter" && r.hunterId === socket.id) {
   let victim = null;
 
   if (sorted.length && (!sorted[1] || sorted[0][1] > sorted[1][1])) {
+
+function resolveNight(c) {
+  const r = rooms.get(c);
+  if (!r || r.phase !== "night") return;
+
+  const wolfVotes = r.actions.wolfVotes || {};
+  const counts = {};
+
+  for (const [wolfId, targetId] of Object.entries(wolfVotes)) {
+    const wolf = r.players.get(wolfId);
+    const target = r.players.get(targetId);
+
+    if (
+      wolf?.alive &&
+      wolf.role === "المستذئب" &&
+      target?.alive &&
+      target.role !== "المستذئب"
+    ) {
+      counts[targetId] = (counts[targetId] || 0) + 1;
+    }
+  }
+
+  const sorted = Object.entries(counts)
+    .sort((a, b) => b[1] - a[1]);
+
+  let victim = null;
+
+  if (
+    sorted.length &&
+    (!sorted[1] || sorted[0][1] > sorted[1][1])
+  ) {
     victim = r.players.get(sorted[0][0]);
   } else if (sorted.length) {
     note(r, "تعادل تصويت المستذئبين؛ لم يُقتل أحد.");
   }
 
+  const guard = r.actions.guard;
   let killed = false;
 
-  if (victim?.alive) {
-    if (victim.id === r.actions.guard) {
-      note(r, "الحارس نجح في حماية الضحية.");
-    } else if (victim.id === r.actions.heal) {
-      note(r, "الساحرة أنقذت الضحية.");
-    } else {
-      victim.alive = false;
-killed = true;
-note(r, "تم إخراج لاعب من اللعبة.");
-
-if (victim.role === "الصياد") {
-  r.hunterId = victim.id;
-  r.hunterReturnPhase = "day";
-}
+  if (victim?.alive && victim.id === guard) {
+    note(r, "الحارس نجح في حماية الضحية.");
+  } else if (victim?.alive && r.actions.heal === victim.id) {
+    note(r, "الساحرة أنقذت الضحية.");
+  } else if (victim?.alive) {
+    victim.alive = false;
+    killed = true;
+    note(r, "تم إخراج لاعب من اللعبة.");
   }
 
   const poison = r.players.get(r.actions.poison);
@@ -224,13 +250,7 @@ if (victim.role === "الصياد") {
     killed = true;
     note(r, "الساحرة استعملت السمّ.");
   }
-if (r.hunterId) {
-  r.phase = "hunter";
-  r.actions = {};
-  note(r, "🏹 الصياد عنده فرصة أخيرة!");
-  sendRoom(r);
-  return;
-}
+
   r.actions = {};
 
   if (winner(r)) {
@@ -249,13 +269,7 @@ if (r.hunterId) {
   sendRoom(r);
   setTimeout(() => resolveDay(c), 90000);
 }
-    return;
-  }
 
-  r.phase = "day";
-  note(r, killed ? "طلع النهار واكتشفت القرية ضحية." : "طلع النهار ولم يُقتل أحد.");
-  sendRoom(r);
-  setTimeout(() => resolveDay(c), 90000);
 }
 
 function resolveDay(c) {
