@@ -2,7 +2,7 @@ import express from "express";
 import http from "http";
 import { Server } from "socket.io";
 import { randomBytes } from "crypto";
-
+const DEMO_PASSWORD = process.env.DEMO_PASSWORD;
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
@@ -117,7 +117,10 @@ function resolveNight(c) {
 }
 function resolveDay(c){const r=rooms.get(c);if(!r||r.phase!=="day")return;const counts={};Object.values(r.votes).forEach(id=>counts[id]=(counts[id]||0)+1);const sorted=Object.entries(counts).sort((a,b)=>b[1]-a[1]);if(sorted.length&&(!sorted[1]||sorted[0][1]>sorted[1][1])){const p=r.players.get(sorted[0][0]);if(p?.alive){p.alive=false;note(r,`صوّتت القرية لإخراج ${p.name}.`);}}else note(r,"التصويت تعادل؛ لم يخرج أحد.");if(winner(r)){sendRoom(r);return;}night(r);}
 io.on("connection",socket=>{
- socket.on("createRoom",({name,targetPlayers},cb)=>{const n=Math.max(8,Math.min(MAX_PLAYERS,Number(targetPlayers)||8)),c=newCode(),p={id:socket.id,name:String(name||"مضيف").slice(0,18),alive:true,role:null};const r={code:c,hostId:socket.id,players:new Map([[socket.id,p]]),phase:"lobby",day:0,targetPlayers:n,deck:shuffle(roleSets[n]),log:["أهلاً بكم في عيش اللحظة!"],votes:{},actions:{}};rooms.set(c,r);socket.join(c);deal(r,p);cb?.({ok:true,code:c});sendRoom(r);});
+socket.on("demo:auth", (password, cb) => {
+  const ok = password === DEMO_PASSWORD;
+  cb?.({ ok });
+}); socket.on("createRoom",({name,targetPlayers},cb)=>{const n=Math.max(8,Math.min(MAX_PLAYERS,Number(targetPlayers)||8)),c=newCode(),p={id:socket.id,name:String(name||"مضيف").slice(0,18),alive:true,role:null};const r={code:c,hostId:socket.id,players:new Map([[socket.id,p]]),phase:"lobby",day:0,targetPlayers:n,deck:shuffle(roleSets[n]),log:["أهلاً بكم في عيش اللحظة!"],votes:{},actions:{}};rooms.set(c,r);socket.join(c);deal(r,p);cb?.({ok:true,code:c});sendRoom(r);});
  socket.on("joinRoom",({code,name},cb)=>{const r=rooms.get(String(code||"").toUpperCase());if(!r)return cb?.({ok:false,error:"الغرفة غير موجودة."});if(r.phase!=="lobby")return cb?.({ok:false,error:"اللعبة بدأت بالفعل."});if(r.players.size>=r.targetPlayers)return cb?.({ok:false,error:"الغرفة مكتملة."});const p={id:socket.id,name:String(name||"لاعب").slice(0,18),alive:true,role:null};r.players.set(socket.id,p);socket.join(r.code);deal(r,p);cb?.({ok:true,code:r.code});note(r,`${p.name} انضمّ إلى الغرفة.`);sendRoom(r);});
  socket.on("startGame",cb=>{const r=[...rooms.values()].find(x=>x.hostId===socket.id);if(!r)return cb?.({ok:false,error:"أنت لست مضيف الغرفة."});if(r.phase!=="lobby")return cb?.({ok:false,error:"اللعبة بدأت بالفعل."});if(r.players.size!==r.targetPlayers)return cb?.({ok:false,error:`يلزم اكتمال ${r.targetPlayers} لاعبين.`});r.phase="night";r.day=0;note(r,"اكتمل توزيع البطاقات سرّياً. ستبدأ الجولة!");cb?.({ok:true});night(r);});
  socket.on("action",({target,kind},cb)=>{const r=[...rooms.values()].find(x=>x.players.has(socket.id));if(!r||r.phase!=="night")return cb?.({ok:false,error:"الأدوار الليلية غير متاحة."});const p=r.players.get(socket.id),t=r.players.get(target);if(!p.alive||!t?.alive||p.id===t.id)return cb?.({ok:false,error:"اختيار غير صالح."});if(kind==="wolf"&&p.role==="المستذئب")r.actions.wolf=target;else if(kind==="vision"&&p.role==="العرّافة"){cb?.({ok:true,secret:`دور ${t.name}: ${t.role}`});return;}else if(kind==="guard"&&p.role==="الحارس")r.actions.guard=target;else if(kind==="heal"&&p.role==="الساحرة"&&!p.usedPotion){r.actions.heal=target;p.usedPotion=true;}else if(kind==="poison"&&p.role==="الساحرة"&&!p.usedPoison){r.actions.poison=target;p.usedPoison=true;}else return cb?.({ok:false,error:"هذه الحركة غير متاحة لشخصيتك."});cb?.({ok:true});});
