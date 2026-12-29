@@ -153,7 +153,39 @@ function resolveNight(c) {
       target.role !== "المستذئب"
     ) {
       counts[targetId] = (counts[targetId] || 0) + 1;
-    }
+  if (!r) return cb?.({ ok: false, error: "الغرفة غير موجودة." });
+
+const p = r.players.get(socket.id);
+
+if (r.phase === "hunter" && r.hunterId === socket.id) {
+  const t = r.players.get(target);
+
+  if (!t?.alive || t.id === p.id) {
+    return cb?.({ ok: false, error: "اختار لاعباً حياً آخر." });
+  }
+
+  t.alive = false;
+  note(r, "🏹 الصياد أخذ معه لاعباً إلى خارج اللعبة.");
+
+  const nextPhase = r.hunterReturnPhase;
+  r.hunterId = null;
+  r.hunterReturnPhase = null;
+
+  if (winner(r)) {
+    sendRoom(r);
+    return cb?.({ ok: true });
+  }
+
+  if (nextPhase === "night") {
+    night(r);
+  } else {
+    r.phase = "day";
+    sendRoom(r);
+    setTimeout(() => resolveDay(r.code), 90000);
+  }
+
+  return cb?.({ ok: true });
+}  }
   }
 
   const sorted = Object.entries(counts)
@@ -176,9 +208,13 @@ function resolveNight(c) {
       note(r, "الساحرة أنقذت الضحية.");
     } else {
       victim.alive = false;
-      killed = true;
-      note(r, "تم إخراج لاعب من اللعبة.");
-    }
+killed = true;
+note(r, "تم إخراج لاعب من اللعبة.");
+
+if (victim.role === "الصياد") {
+  r.hunterId = victim.id;
+  r.hunterReturnPhase = "day";
+}
   }
 
   const poison = r.players.get(r.actions.poison);
@@ -188,7 +224,13 @@ function resolveNight(c) {
     killed = true;
     note(r, "الساحرة استعملت السمّ.");
   }
-
+if (r.hunterId) {
+  r.phase = "hunter";
+  r.actions = {};
+  note(r, "🏹 الصياد عنده فرصة أخيرة!");
+  sendRoom(r);
+  return;
+}
   r.actions = {};
 
   if (winner(r)) {
@@ -245,7 +287,14 @@ function resolveDay(c) {
   } else {
     note(r, "التصويت تعادل؛ لم يخرج أحد.");
   }
-
+if (p.role === "الصياد") {
+  r.hunterId = p.id;
+  r.hunterReturnPhase = "night";
+}if (r.hunterId) {
+  r.phase = "hunter";
+  sendRoom(r);
+  return;
+}
   if (winner(r)) {
     sendRoom(r);
     return;
