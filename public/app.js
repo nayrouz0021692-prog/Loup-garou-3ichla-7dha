@@ -452,7 +452,7 @@ if (demoPanel && demoContent && demoClose) {
           <p>اكتمل عدد اللاعبين! تم توزيع الكوارط.</p>
           <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px">
             ${names.map((name, i) => `
-              <div style="padding:14px;border:1px solid #c9a44c;border-radius:12px;text-align:center">
+              <div style="paddi ng:14px;border:1px solid #c9a44c;border-radius:12px;text-align:center">
                 <strong>${name}</strong>
                 <p>🃏 ${roles[i]}</p>
               </div>
