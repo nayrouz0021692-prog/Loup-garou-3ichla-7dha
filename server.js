@@ -112,7 +112,7 @@ function resolveNight(c) {
   } else if (victim?.alive) {
     victim.alive = false;
     killed = true;
-    note(r, `تم إخراج ${victim.name} من اللعبة.`);
+    note(r, "تم إخراج لاعب من اللعبة.");
   }
 
   const poison = r.players.get(r.actions.poison);
