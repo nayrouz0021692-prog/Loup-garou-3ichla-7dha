@@ -48,7 +48,24 @@ function sendRoom(r) {
 
   io.to(r.code).emit("state", publicState(r));
 }
-function deal(r,p){p.role=r.deck.pop();p.alive=true;p.usedPotion=false;p.usedPoison=false;io.to(p.id).emit("private",{role:p.role,alive:true,phase:r.phase});}
+function deal(r, p) {
+  p.role = r.deck.pop();
+  p.alive = true;
+
+  p.usedPotion = false;
+  p.usedPoison = false;
+
+  p.guardUses = 3;
+  p.shepherdUses = 3;
+  p.shepherdChecked = [];
+  p.seerUses = 3;
+  p.bearResult = null;
+
+  io.to(p.id).emit("private", {
+    role: p.role,
+    alive: true,
+    phase: r.phase
+  });
 function winner(r){const a=alive(r),w=a.filter(p=>p.role==="المستذئب").length,o=a.length-w;if(!w)r.winner="أهل القرية";else if(w>=o)r.winner="المستذئبون";if(r.winner){r.phase="ended";note(r,`انتهت اللعبة! الفائزون: ${r.winner}`);}return !!r.winner;}
 
 function resolveNight(c) {
