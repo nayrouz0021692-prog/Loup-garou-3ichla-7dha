@@ -60,6 +60,8 @@ function deal(r, p) {
   p.shepherdChecked = [];
   p.seerUses = 3;
   p.bearResult = null;
+p.bearUses = 2;
+p.bearChecked = [];
 
   io.to(p.id).emit("private", {
     role: p.role,
@@ -140,8 +142,88 @@ socket.on("demo:auth", (password, cb) => {
 }); socket.on("createRoom",({name,targetPlayers},cb)=>{const n=Math.max(8,Math.min(MAX_PLAYERS,Number(targetPlayers)||8)),c=newCode(),p={id:socket.id,name:String(name||"مضيف").slice(0,18),alive:true,role:null};const r={code:c,hostId:socket.id,players:new Map([[socket.id,p]]),phase:"lobby",day:0,targetPlayers:n,deck:shuffle(roleSets[n]),log:["أهلاً بكم في عيش اللحظة!"],votes:{},actions:{}};rooms.set(c,r);socket.join(c);deal(r,p);cb?.({ok:true,code:c});sendRoom(r);});
  socket.on("joinRoom",({code,name},cb)=>{const r=rooms.get(String(code||"").toUpperCase());if(!r)return cb?.({ok:false,error:"الغرفة غير موجودة."});if(r.phase!=="lobby")return cb?.({ok:false,error:"اللعبة بدأت بالفعل."});if(r.players.size>=r.targetPlayers)return cb?.({ok:false,error:"الغرفة مكتملة."});const p={id:socket.id,name:String(name||"لاعب").slice(0,18),alive:true,role:null};r.players.set(socket.id,p);socket.join(r.code);deal(r,p);cb?.({ok:true,code:r.code});note(r,`${p.name} انضمّ إلى الغرفة.`);sendRoom(r);});
  socket.on("startGame",cb=>{const r=[...rooms.values()].find(x=>x.hostId===socket.id);if(!r)return cb?.({ok:false,error:"أنت لست مضيف الغرفة."});if(r.phase!=="lobby")return cb?.({ok:false,error:"اللعبة بدأت بالفعل."});if(r.players.size!==r.targetPlayers)return cb?.({ok:false,error:`يلزم اكتمال ${r.targetPlayers} لاعبين.`});r.phase="night";r.day=0;note(r,"اكتمل توزيع البطاقات سرّياً. ستبدأ الجولة!");cb?.({ok:true});night(r);});
- socket.on("action",({target,kind},cb)=>{const r=[...rooms.values()].find(x=>x.players.has(socket.id));if(!r||r.phase!=="night")return cb?.({ok:false,error:"الأدوار الليلية غير متاحة."});const p=r.players.get(socket.id),t=r.players.get(target);if(!p.alive||!t?.alive||p.id===t.id)return cb?.({ok:false,error:"اختيار غير صالح."});if(kind==="wolf"&&p.role==="المستذئب")r.actions.wolf=target;else if(kind==="vision"&&p.role==="العرّافة"){cb?.({ok:true,secret:`دور ${t.name}: ${t.role}`});return;}else if(kind==="guard"&&p.role==="الحارس")r.actions.guard=target;else if(kind==="heal"&&p.role==="الساحرة"&&!p.usedPotion){r.actions.heal=target;p.usedPotion=true;}else if(kind==="poison"&&p.role==="الساحرة"&&!p.usedPoison){r.actions.poison=target;p.usedPoison=true;}else return cb?.({ok:false,error:"هذه الحركة غير متاحة لشخصيتك."});cb?.({ok:true});});
- socket.on("vote",({target},cb)=>{const r=[...rooms.values()].find(x=>x.players.has(socket.id)),p=r?.players.get(socket.id),t=r?.players.get(target);if(!r||r.phase!=="day"||!p?.alive||!t?.alive||p.id===t.id)return cb?.({ok:false,error:"تصويت غير صالح."});r.votes[socket.id]=target;cb?.({ok:true});if(Object.keys(r.votes).length>=alive(r).length)resolveDay(r.code);});
+ socket.on("action", ({ target, kind }, cb) => {
+  const r = [...rooms.values()].find(x => x.players.has(socket.id));
+  if (!r || r.phase !== "night")
+    return cb?.({ ok: false, error: "الأدوار الليلية غير متاحة." });
+
+  const p = r.players.get(socket.id);
+  const t = r.players.get(target);
+
+  if (!p?.alive || !t?.alive || p.id === t.id)
+    return cb?.({ ok: false, error: "اختيار غير صالح." });
+
+  if (kind === "wolf" && p.role === "المستذئب") {
+    if (t.role === "المستذئب")
+      return cb?.({ ok: false, error: "ما تنجمش تختار ذئب من فريقك." });
+
+    r.actions.wolfVotes ||= {};
+    r.actions.wolfVotes[p.id] = target;
+  }
+
+  else if (kind === "vision" && p.role === "العرّافة" && p.seerUses > 0) {
+    p.seerUses--;
+    cb?.({
+      ok: true,
+      secret: t.role === "المستذئب" ? "هذا اللاعب مؤذٍ 🐺" : "هذا اللاعب غير مؤذٍ 🌿"
+    });
+    return;
+  }
+
+  else if (kind === "shepherd" && p.role === "الراعي" && p.shepherdUses > 0) {
+    if (p.shepherdChecked.includes(target))
+      return cb?.({ ok: false, error: "سبق واخترت اللاعب هذا." });
+
+    p.shepherdUses--;
+    p.shepherdChecked.push(target);
+
+    cb?.({
+      ok: true,
+      secret: t.role === "المستذئب" ? "🐑 نعجتك لم تعد!" : "🐑 نعجتك عادت!"
+    });
+    return;
+  }
+else if (kind === "bear" && p.role === "الدب") {
+  if (p.bearUses <= 0) {
+    return cb?.({ ok: false, error: "استوفيت اختياراتك." });
+  }
+
+  if (p.bearChecked.includes(target)) {
+    return cb?.({ ok: false, error: "اختر لاعباً آخر." });
+  }
+
+  p.bearUses--;
+  p.bearChecked.push(target);
+
+  cb?.({
+    ok: true,
+    secret: t.role === "المستذئب"
+      ? "🐻 هذا اللاعب مستذئب!"
+      : "🐻 هذا اللاعب ليس مستذئباً."
+  });
+  return;
+}
+  else if (kind === "guard" && p.role === "الحارس" && p.guardUses > 0) {
+    p.guardUses--;
+    r.actions.guard = target;}
+
+  else if (kind === "heal" && p.role === "الساحرة" && !p.usedPotion) {
+    r.actions.heal = target;
+    p.usedPotion = true;
+  }
+
+  else if (kind === "poison" && p.role === "الساحرة" && !p.usedPoison) {
+    r.actions.poison = target;
+    p.usedPoison = true;
+  }
+
+  else {
+    return cb?.({ ok: false, error: "هذه الحركة غير متاحة أو انتهت محاولاتك." });
+  }
+
+  cb?.({ ok: true });
+});
+socket.on("vote",({target},cb)=>{const r=[...rooms.values()].find(x=>x.players.has(socket.id)),p=r?.players.get(socket.id),t=r?.players.get(target);if(!r||r.phase!=="day"||!p?.alive||!t?.alive||p.id===t.id)return cb?.({ok:false,error:"تصويت غير صالح."});r.votes[socket.id]=target;cb?.({ok:true});if(Object.keys(r.votes).length>=alive(r).length)resolveDay(r.code);});
     
 socket.on("chat:send", ({ text, channel }, cb) => {
   const r = [...rooms.values()].find(x =>
