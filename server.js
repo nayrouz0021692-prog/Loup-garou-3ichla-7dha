@@ -203,18 +203,31 @@ else if (kind === "bear" && p.role === "الدب") {
   });
   return;
 }
-  else if (kind === "guard" && p.role === "الحارس" && p.guardUses > 0) {
-    p.guardUses--;
-    r.actions.guard = target;}
-
-  else if (kind === "heal" && p.role === "الساحرة" && !p.usedPotion) {
-    r.actions.heal = target;
-    p.usedPotion = true;
+  else if (kind === "guard" && p.role === "الحارس") {
+  if (p.guardUses <= 0) {
+    return cb?.({ ok: false, error: "وفاتك محاولات الحماية." });
   }
 
-  else if (kind === "poison" && p.role === "الساحرة" && !p.usedPoison) {
-    r.actions.poison = target;
-    p.usedPoison = true;
+  p.guardUses--;
+  r.actions.guard = target;
+  }
+
+  else if (kind === "heal" && p.role === "الساحرة") {
+  if (p.usedPotion) {
+    return cb?.({ ok: false, error: "استعملت جرعة الإنقاذ من قبل." });
+  }
+
+  r.actions.heal = target;
+  p.usedPotion = true;
+  }
+
+  else if (kind === "poison" && p.role === "الساحرة") {
+  if (p.usedPoison) {
+    return cb?.({ ok: false, error: "استعملت السمّ من قبل." });
+  }
+
+  r.actions.poison = target;
+  p.usedPoison = true;
   }
 
   else {
