@@ -417,4 +417,50 @@ function renderActions() {
     wrap.append(select, b);
     area.append(wrap);
   }
+// تجربة خاصة بصاحبة اللعبة فقط
+const demoPanel = document.getElementById("demoPanel");
+const demoContent = document.getElementById("demoContent");
+const demoClose = document.getElementById("demoClose");
+
+if (demoPanel && demoContent && demoClose) {
+  const password = prompt("كلمة سر تجربة عيش اللحظة:");
+
+  if (password) {
+    socket.emit("demo:auth", password, result => {
+      if (result?.ok) {
+        demoPanel.classList.remove("hidden");
+
+        const names = [
+          "3ich la7dha", "ليلى", "سارة", "آدم",
+          "نور", "محمد", "ريم", "يوسف"
+        ];
+
+        const roles = [
+          "المستذئب", "العرّافة", "الحارس", "القروي",
+          "الساحرة", "الصياد", "القروي", "القروي"
+        ];
+
+        demoContent.innerHTML = `
+          <h3>🌙 غرفة تجريبية — 8 لاعبين</h3>
+          <p>اكتمل عدد اللاعبين! تم توزيع الكوارط.</p>
+          <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px">
+            ${names.map((name, i) => `
+              <div style="padding:14px;border:1px solid #c9a44c;border-radius:12px;text-align:center">
+                <strong>${name}</strong>
+                <p>🃏 ${roles[i]}</p>
+              </div>
+            `).join("")}
+          </div>
+          <h3>🐺 بدأت اللعبة!</h3>
+          <p>هذا عرض تجريبي خاص بيك.</p>
+        `;
+      } else {
+        alert("كلمة السر غير صحيحة.");
+      }
+    });
+  }
 }
+
+demoClose?.addEventListener("click", () => {
+  demoPanel.classList.add("hidden");
+});}
