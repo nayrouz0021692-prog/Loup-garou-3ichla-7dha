@@ -214,7 +214,6 @@ function resolveNight(c) {
     ) {
       counts[targetId] = (counts[targetId] || 0) + 1;
     }
-  }
 
   const sorted = Object.entries(counts)
     .sort((a, b) => b[1] - a[1]);
@@ -272,6 +271,7 @@ function resolveNight(c) {
 
 }
 
+
 function resolveDay(c) {
   const r = rooms.get(c);
   if (!r || r.phase !== "day") return;
@@ -297,18 +297,22 @@ function resolveDay(c) {
     if (p?.alive) {
       p.alive = false;
       note(r, "صوّتت القرية لإخراج لاعب من اللعبة.");
+
+      if (p.role === "الصياد") {
+        r.hunterId = p.id;
+        r.hunterReturnPhase = "night";
+      }
     }
   } else {
     note(r, "التصويت تعادل؛ لم يخرج أحد.");
   }
-if (p.role === "الصياد") {
-  r.hunterId = p.id;
-  r.hunterReturnPhase = "night";
-}if (r.hunterId) {
-  r.phase = "hunter";
-  sendRoom(r);
-  return;
-}
+
+  if (r.hunterId) {
+    r.phase = "hunter";
+    sendRoom(r);
+    return;
+  }
+
   if (winner(r)) {
     sendRoom(r);
     return;
@@ -316,6 +320,7 @@ if (p.role === "الصياد") {
 
   night(r);
 }
+
  socket.on("action", ({ target, kind, guessedRole }, cb) => {
   const r = [...rooms.values()].find(x => x.players.has(socket.id));
   if (!r || r.phase !== "night")
